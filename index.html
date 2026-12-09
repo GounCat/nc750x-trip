@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>NC750X 南橫北橫行程儀表板</title>
+<style>
+:root{--bg:#0f1215;--card:#181d22;--card2:#20262c;--text:#f3f5f7;--muted:#aeb8c2;--line:#303840;--accent:#66b3ff;--green:#70d49b;--red:#ff8080;--amber:#ffc966}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif}
+header{position:sticky;top:0;z-index:10;background:rgba(15,18,21,.96);backdrop-filter:blur(10px);padding:12px 14px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 0 9px}.tabs,.actions{display:flex;gap:8px;flex-wrap:wrap}
+button,a.btn{appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:12px;padding:11px 13px;font-size:15px;font-weight:700;text-decoration:none;min-height:44px}
+button.active{background:var(--accent);color:#07121c;border-color:var(--accent)} button.primary,a.primary{background:var(--accent);color:#07121c;border-color:var(--accent)}
+main{max-width:760px;margin:auto;padding:12px 12px 90px}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.metric{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}.metric small{display:block;color:var(--muted);font-size:12px}.metric strong{font-size:19px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px;margin:10px 0}.panel h2{font-size:17px;margin:0 0 8px}.muted{color:var(--muted)}.big{font-size:27px;font-weight:800}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center}.delta.early{color:var(--green)}.delta.late{color:var(--red)}.delta.on{color:var(--amber)}
+.stop{border-top:1px solid var(--line);padding:12px 0}.stop:first-child{border-top:0}.stop .time{font-size:20px;font-weight:800;min-width:58px}.stop .name{font-weight:800}.badges{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.badge{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 7px;color:var(--muted)}
+.badge.fuel{color:var(--green)}.badge.rest{color:var(--amber)}.badge.control{color:#ff9d9d}.stop.done{opacity:.58}.stop.current{outline:2px solid var(--accent);border-radius:12px;padding:10px;margin:2px -2px}
+.stop-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.stop-actions button,.stop-actions a{font-size:13px;padding:8px 10px;min-height:38px}
+.navtarget{border:2px solid var(--accent)}.navtarget .big{font-size:22px}.filter{display:flex;gap:8px;margin:10px 0}
+.hidden{display:none!important}.note{font-size:13px;line-height:1.5;color:var(--muted)}.footerbar{position:fixed;bottom:0;left:0;right:0;background:rgba(15,18,21,.97);border-top:1px solid var(--line);padding:9px max(10px,env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));z-index:20}
+.footerbar>div{max-width:760px;margin:auto;display:flex;gap:8px}.footerbar button{flex:1}
+@media(max-width:430px){.summary{grid-template-columns:1fr 1fr}.summary .metric:last-child{grid-column:1/-1}.stop .row{align-items:flex-start}}
+</style>
+</head>
+<body>
+<header><h1>🏍️ NC750X｜南橫北橫行程</h1><div class="tabs">
+<button id="day1">Day 1｜12/18</button><button id="day2">Day 2｜12/19</button>
+<button id="allview">全部行程</button><button id="stopview">休息／加油</button>
+</div></header>
+<main>
+<section class="summary">
+<div class="metric"><small>目前表定</small><strong id="sched">--:--</strong></div>
+<div class="metric"><small>進度差</small><strong id="delta">尚未記錄</strong></div>
+<div class="metric"><small>表定到家</small><strong id="home">--:--</strong></div>
+</section>
+
+<section class="panel navtarget" id="navPanel">
+<div class="muted">下一個休息／加油導航點</div>
+<div class="big" id="navName">尚未設定</div>
+<div class="note" id="navMeta">到「休息／加油」頁面點選一個停靠點。</div>
+<div class="actions" style="margin-top:10px">
+<a class="btn primary" id="goNav" href="#" target="_blank">▶ Google Maps 導航</a>
+<button id="clearNav">清除</button>
+</div>
+</section>
+
+<section class="panel">
+<div class="row"><h2 id="sectionTitle">Day 1 行程</h2><button id="nowBtn">⏱ 記錄目前點</button></div>
+<div id="list"></div>
+</section>
+<section class="panel note">
+<strong>使用方式</strong><br>
+抵達重要點時按「抵達」，頁面會用手機目前時間與表定時間比較。按「出發」可記錄實際離站時間。休息／加油頁面可把任一停靠點設成下一個導航目標。資料只存在此手機瀏覽器本機。Google Maps 導航需要網路；行程表本身可離線開啟。
+</section>
+</main>
+<div class="footerbar"><div><button id="prevBtn">← 上一點</button><button class="primary" id="nextBtn">下一點 →</button></div></div>
+
+<script>
+const DATA={"1": [["04:30", "平鎮出發（滿油）", "桃園／平鎮", "台3→台7", 0, 0, "fuel", "Trip A歸零；往大溪、復興", "平鎮"], ["05:10", "大溪", "桃園／大溪", "台7", 25, 0, "pass", "進北橫", "大溪"], ["06:10", "羅浮／復興", "桃園／復興", "台7", 60, 0, "pass", "清晨山路", "羅浮 桃園"], ["07:00", "巴陵", "桃園／復興", "台7", 90, 0, "pass", "續往大曼", "巴陵 桃園"], ["07:45", "大曼49.8K管制點", "北橫", "台7", 113, 15, "control", "等待08:00放行", "大曼 台7 49.8K"], ["08:00", "大曼放行", "北橫", "台7", 113, 0, "control", "通過管制點", "大曼 台7 49.8K"], ["08:35", "明池", "宜蘭／大同", "台7", 131, 0, "pass", "北橫高山路段", "明池森林遊樂區"], ["09:10", "棲蘭", "宜蘭／大同", "台7", 149, 10, "rest", "短休息、廁所、伸展", "棲蘭森林遊樂區"], ["09:20", "棲蘭出發", "宜蘭／大同", "台7甲", 149, 0, "pass", "轉台7甲", "棲蘭森林遊樂區"], ["10:35", "南山／思源埡口", "宜蘭／大同", "台7甲", 194, 0, "pass", "高山道路", "思源埡口"], ["11:15", "梨山", "台中／和平", "台7甲→台8", 219, 30, "fuelrest", "午餐＋加油；Trip A歸零", "梨山 加油站"], ["11:45", "梨山出發", "台中／和平", "台8", 219, 0, "pass", "往大禹嶺", "梨山"], ["12:35", "大禹嶺", "花蓮／秀林", "台8", 249, 0, "pass", "進中橫東段", "大禹嶺"], ["13:20", "關原", "花蓮／秀林", "台8", 271, 0, "pass", "施工路段，保守估速", "關原"], ["14:20", "天祥", "花蓮／秀林", "台8", 306, 40, "controlrest", "以15:00放行為主", "天祥 花蓮"], ["15:00", "天祥放行", "花蓮／秀林", "台8", 306, 0, "control", "往太魯閣口", "天祥 花蓮"], ["16:00", "太魯閣口／新城", "花蓮", "台8→台9", 331, 0, "pass", "完成中橫", "太魯閣牌樓"], ["16:50", "花蓮／吉安", "花蓮", "台9", 366, 10, "rest", "補水短休", "吉安 花蓮"], ["17:00", "花蓮／吉安出發", "花蓮", "台9", 366, 0, "pass", "台9南下", "吉安 花蓮"], ["18:10", "光復", "花蓮／光復", "台9", 421, 0, "pass", "續往南", "光復鄉 花蓮"], ["18:45", "台灣中油 瑞里站", "花蓮／瑞穗", "台9", 451, 10, "fuel", "Day 1 必須加滿；翌日直接穿越南橫", "台灣中油 瑞里站"], ["18:55", "瑞穗出發", "花蓮／瑞穗", "台9", 451, 0, "pass", "續往池上", "瑞穗"], ["19:35", "玉里", "花蓮／玉里", "台9", 476, 0, "pass", "疲勞可提前住宿", "玉里"], ["20:15", "池上住宿", "台東／池上", "台9", 516, 0, "rest", "Day 1終點", "池上"]], "2": [["05:30", "池上住宿出發", "台東／池上", "台9→台20", 0, 0, "pass", "直接出發；海端加油改為備援", "池上"], ["05:45", "海端", "台東／海端", "台20", 15, 0, "fuelopt", "正常直接通過；油量異常才補油", "海端 加油站"], ["06:15", "霧鹿", "台東／海端", "台20", 31, 0, "pass", "清晨山路", "霧鹿"], ["06:40", "向陽管制端", "台東／海端", "台20→臨105", 65, 20, "controlrest", "提早等07:00第一批", "向陽 南橫"], ["07:00", "向陽開放，立即通過", "南橫", "台20臨105", 65, 0, "control", "第一批進入", "向陽 南橫"], ["07:18", "埡口／大關山隧道東口", "南橫", "台20臨105", 72, 22, "scenicrest", "07:18～07:40 雲海景觀停留", "南橫 埡口 大關山隧道"], ["07:40", "埡口出發", "南橫", "台20臨105", 72, 0, "pass", "往天池", "南橫 埡口"], ["08:10", "天池", "高雄／桃源", "台20臨105", 83.9, 10, "rest", "短停觀景／伸展", "南橫 天池"], ["08:20", "天池出發", "高雄／桃源", "台20臨105", 83.9, 0, "pass", "往梅山口", "南橫 天池"], ["09:10", "梅山口", "高雄／桃源", "台20", 109, 0, "pass", "完成管制路段", "梅山口 南橫"], ["09:55", "寶來", "高雄／六龜", "台20", 136, 0, "pass", "往甲仙", "寶來"], ["10:20", "甲仙加油／早午餐", "高雄／甲仙", "台20→台3", 153, 40, "fuelrest", "加滿＋早午餐；Trip A歸零", "台灣中油 甲仙站"], ["11:00", "甲仙出發", "高雄／甲仙", "台3", 153, 0, "pass", "全山線回家開始", "甲仙"], ["11:40", "楠西", "台南／楠西", "台3", 183, 0, "pass", "山腳線", "楠西"], ["11:55", "接175咖啡公路", "台南", "175", 193, 0, "pass", "丘陵山路", "175咖啡公路"], ["12:35", "關子嶺／175北段", "台南／白河", "175", 218, 0, "pass", "山路", "關子嶺"], ["12:55", "接172", "台南／白河", "172", 230, 0, "pass", "接回台3", "白河"], ["13:25", "接回台3", "嘉義山線", "台3", 250, 0, "pass", "續北上", "嘉義 台3"], ["14:25", "嘉義丘陵山線", "嘉義", "台3", 295, 0, "pass", "丘陵／聚落混合", "嘉義 台3"], ["14:55", "休息點（台3沿線）", "嘉義／雲林交界", "台3", 315, 20, "rest", "休息20分", "古坑 台3"], ["15:15", "續行", "嘉義／雲林", "台3", 315, 0, "pass", "繼續全山線", "古坑 台3"], ["15:55", "141方向銜接", "雲林／彰化南側", "台3→141", 343, 0, "pass", "進丘陵線", "彰化 141縣道"], ["16:25", "137山腳線", "彰化", "141→137", 363, 0, "pass", "山腳線", "彰化 137縣道"], ["16:55", "150銜接", "彰化／南投", "137→150", 383, 0, "pass", "丘陵道路", "150縣道"], ["17:15", "加油／短休", "彰化／南投周邊", "150附近", 395, 15, "fuelrest", "甲仙後約242 km；建議加滿", "150縣道 加油站 彰化"], ["17:30", "續行139乙", "南投／彰化", "139乙", 395, 0, "pass", "夜間丘陵", "139乙"], ["18:00", "139八卦山線", "彰化／南投", "139", 415, 0, "pass", "八卦山丘陵", "139縣道 八卦山"], ["18:35", "台74甲", "彰化東側", "139→台74甲", 437, 0, "pass", "往台中山線", "台74甲"], ["19:05", "接回台3", "台中山線", "台3", 457, 0, "pass", "北上", "台中 台3"], ["19:25", "中44-1", "台中／石岡", "中44-1", 467, 0, "pass", "地方道路", "中44-1 石岡"], ["19:45", "接回台3", "台中／石岡", "台3", 475, 0, "pass", "續往苗栗", "石岡 台3"], ["20:25", "苗栗山線休息", "苗栗", "台3", 505, 15, "rest", "休息15分、評估體力", "苗栗 台3"], ["20:40", "苗栗出發", "苗栗", "台3", 505, 0, "pass", "續台3北上", "苗栗 台3"], ["21:30", "新竹山線", "新竹", "台3", 543, 0, "pass", "丘陵／市鎮", "新竹 台3"], ["22:15", "龍潭／桃園山線", "桃園／龍潭", "台3", 578, 0, "pass", "接近終點", "龍潭 台3"], ["22:30", "接台66", "桃園", "台3→台66", 588, 0, "pass", "最後快速道路", "台66 龍潭"], ["22:50", "平鎮", "桃園／平鎮", "台66", 608, 0, "finish", "返抵", "平鎮"]]};
+let day=localStorage.getItem("nc_day")||"1";
+let mode=localStorage.getItem("nc_mode")||"all";
+let current=Number(localStorage.getItem("nc_current_"+day)||0);
+let navTarget=JSON.parse(localStorage.getItem("nc_nav")||"null");
+const $=id=>document.getElementById(id);
+function mins(t){let [h,m]=t.split(":").map(Number);return h*60+m}
+function nowHHMM(){let d=new Date();return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+function diffText(actual,planned){let d=mins(actual)-mins(planned);if(d>720)d-=1440;if(d<-720)d+=1440;return d===0?["準時","on"]:d<0?[`提前 ${-d} 分`,"early"]:[`晚 ${d} 分`,"late"]}
+function key(i,type){return `nc_${day}_${i}_${type}`}
+function typeBadges(s){
+ let out=[];
+ if(s[6].includes("fuel"))out.push('<span class="badge fuel">⛽ 加油</span>');
+ if(s[5]>0 || s[6].includes("rest") || s[6].includes("scenic"))out.push('<span class="badge rest">☕ 停留 '+s[5]+' 分</span>');
+ if(s[6].includes("control"))out.push('<span class="badge control">⛔ 管制</span>');
+ return out.join("");
+}
+function isStop(s){return s[6].includes("fuel")||s[6].includes("rest")||s[6].includes("scenic")}
+function mapsUrl(q){return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+encodeURIComponent(q)}
+function render(){
+ localStorage.setItem("nc_day",day);localStorage.setItem("nc_mode",mode);localStorage.setItem("nc_current_"+day,current);
+ $("day1").classList.toggle("active",day==="1");$("day2").classList.toggle("active",day==="2");
+ $("allview").classList.toggle("active",mode==="all");$("stopview").classList.toggle("active",mode==="stops");
+ const arr=DATA[day]; current=Math.max(0,Math.min(current,arr.length-1));
+ $("sectionTitle").textContent=(day==="1"?"Day 1":"Day 2")+(mode==="stops"?"｜休息／加油點":"｜完整行程");
+ $("sched").textContent=arr[current][0]; $("home").textContent=day==="1"?"20:15":"22:50";
+ let a=localStorage.getItem(key(current,"arr"));
+ if(a){let [txt,cls]=diffText(a,arr[current][0]);$("delta").textContent=txt;$("delta").className=cls}else{$("delta").textContent="尚未記錄";$("delta").className=""}
+ let html="";
+ arr.forEach((s,i)=>{
+   if(mode==="stops"&&!isStop(s))return;
+   const ar=localStorage.getItem(key(i,"arr")), dep=localStorage.getItem(key(i,"dep"));
+   let done=ar?" done":"",cur=i===current?" current":"";
+   html+=`<div class="stop${done}${cur}" data-i="${i}">
+    <div class="row"><div class="time">${s[0]}</div><div style="flex:1"><div class="name">${s[1]}</div><div class="muted">${s[2]}｜${s[3]}｜累計 ${s[4]} km</div>
+    <div class="badges">${typeBadges(s)}</div></div></div>
+    <div class="note">${s[7]}</div>
+    ${ar?`<div class="note">實際抵達 ${ar} ${dep?"｜實際出發 "+dep:""}</div>`:""}
+    <div class="stop-actions">
+      <button data-act="arr" data-i="${i}">抵達</button>
+      <button data-act="dep" data-i="${i}">出發</button>
+      <a class="btn" href="${mapsUrl(s[8])}" target="_blank">導航</a>
+      ${isStop(s)?`<button data-act="target" data-i="${i}">設為下一休息／加油點</button>`:""}
+    </div></div>`;
+ });
+ $("list").innerHTML=html;
+ document.querySelectorAll("[data-act]").forEach(b=>b.addEventListener("click",handle));
+ updateNav();
+}
+function handle(e){
+ const i=Number(e.currentTarget.dataset.i),act=e.currentTarget.dataset.act,s=DATA[day][i];
+ if(act==="arr"){localStorage.setItem(key(i,"arr"),nowHHMM());current=i}
+ if(act==="dep"){localStorage.setItem(key(i,"dep"),nowHHMM());current=Math.min(i+1,DATA[day].length-1)}
+ if(act==="target"){navTarget={day,i,name:s[1],query:s[8],time:s[0],road:s[3]};localStorage.setItem("nc_nav",JSON.stringify(navTarget))}
+ render();
+}
+function updateNav(){
+ if(!navTarget){$("navName").textContent="尚未設定";$("navMeta").textContent="到「休息／加油」頁面點選一個停靠點。";$("goNav").href="#";return}
+ $("navName").textContent=navTarget.name;$("navMeta").textContent=`Day ${navTarget.day}｜表定 ${navTarget.time}｜${navTarget.road}`;
+ $("goNav").href=mapsUrl(navTarget.query);
+}
+$("day1").onclick=()=>{day="1";current=Number(localStorage.getItem("nc_current_1")||0);render()}
+$("day2").onclick=()=>{day="2";current=Number(localStorage.getItem("nc_current_2")||0);render()}
+$("allview").onclick=()=>{mode="all";render()}
+$("stopview").onclick=()=>{mode="stops";render()}
+$("prevBtn").onclick=()=>{current=Math.max(0,current-1);render();document.querySelector(".current")?.scrollIntoView({behavior:"smooth",block:"center"})}
+$("nextBtn").onclick=()=>{current=Math.min(DATA[day].length-1,current+1);render();document.querySelector(".current")?.scrollIntoView({behavior:"smooth",block:"center"})}
+$("nowBtn").onclick=()=>{localStorage.setItem(key(current,"arr"),nowHHMM());render()}
+$("clearNav").onclick=()=>{navTarget=null;localStorage.removeItem("nc_nav");updateNav()}
+render();
+</script>
+</body></html>
